@@ -1,0 +1,62 @@
+name: build
+on:
+  push:
+    branches: [cdc-acm-console]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: acm
+            ref: cdc-acm-console
+          - name: baseline
+            ref: brain
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabi bc bison flex \
+            libssl-dev device-tree-compiler python3
+          arm-linux-gnueabi-gcc --version
+      - name: Build
+        run: |
+          make pwsh6_defconfig
+          grep -E "CONFIG_USB_FUNCTION_ACM|CONFIG_CI_UDC|CONFIG_CONSOLE_MUX|CONFIG_FAT_WRITE" .config || true
+          if [ "${{ matrix.name }}" = acm ]; then
+            grep -q "^CONFIG_USB_FUNCTION_ACM=y" .config
+            grep -q "^CONFIG_CI_UDC=y" .config
+          fi
+          make -j"$(nproc)" CROSS_COMPILE=arm-linux-gnueabi-
+          ls -l u-boot.bin
+      - name: Pack B000FF (edsh6exe.bin form)
+        run: |
+          python3 - <<'PY'
+          import struct, hashlib
+          payload = open("u-boot.bin","rb").read()
+          start = 0xA0200000
+          out = b"B000FF\n"
+          out += struct.pack("<II", start, len(payload))
+          out += struct.pack("<III", start, len(payload), sum(payload) & 0xffffffff)
+          out += payload
+          out += struct.pack("<III", 0, start, 0)
+          open("edsh6exe-${{ matrix.name }}.bin","wb").write(out)
+          print("payload", len(payload), "packed", len(out))
+          print("sha256", hashlib.sha256(out).hexdigest())
+          PY
+          sha256sum u-boot.bin edsh6exe-${{ matrix.name }}.bin | tee sha256-${{ matrix.name }}.txt
+          cp .config config-${{ matrix.name }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edsh6exe-${{ matrix.name }}
+          path: |
+            edsh6exe-${{ matrix.name }}.bin
+            u-boot.bin
+            sha256-${{ matrix.name }}.txt
+            config-${{ matrix.name }}.txt

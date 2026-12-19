@@ -30,7 +30,7 @@
 
 /* USB */
 #ifdef	CONFIG_CMD_USB
-#define CONFIG_EHCI_MXS_PORT1
+#define CONFIG_EHCI_MXS_PORT0
 #define CONFIG_USB_MAX_CONTROLLER_COUNT	1
 #endif
 
@@ -54,9 +54,9 @@
 
 /* Extra Environment */
 #define CONFIG_EXTRA_ENV_SETTINGS \
-	"stdin=serial\0" \
-	"stdout=serial,vga\0" \
-	"stderr=serial,vga\0" \
+	"stdin=serial,usbacm\0" \
+	"stdout=serial,vga,usbacm\0" \
+	"stderr=serial,vga,usbacm\0" \
 	"bootdelay=0\0" \
 	"videomode=video=ctfb:x:" CONFIG_LCD_X ",y:" CONFIG_LCD_Y ",depth:16,pclk:30857,le:0,ri:0,up:0,lo:0,hs:0,vs:0,sync:0,vmode:0\0" \
 	"image=zImage\0" \
@@ -153,7 +153,12 @@
 				"run mmcboot; " \
 			"fi; " \
 		"done; " \
-		"echo Failed to boot (X_X)"
+		"echo Failed to boot (X_X)" \
+	"preboot=echo jzsd runner: SD only, eMMC untouched\0" \
+	"jzmarker=mw.l 0x421e0000 0x0a 1\0" \
+	"jzone=if test -e mmc 1:1 results/${t}.done; then echo SKIP ${t} already done; elif test -e mmc 1:1 results/${t}.started; then echo HANG ${t} started but not done on previous boot; run jzmarker; fatwrite mmc 1:1 0x421e0000 results/${t}.hang 1; fatwrite mmc 1:1 0x421e0000 results/${t}.done 1; else echo RUN ${t}; run jzmarker; fatwrite mmc 1:1 0x421e0000 results/${t}.started 1; if fatload mmc 1:1 0x42000000 tests/${t}.bin; then mw.l 0x421f0000 0 4; icache invalidate; dcache flush; go 0x42000000; setexpr.l jzmagic *0x421f0000; setexpr.l jzlen *0x421f0004; setexpr.l jzstatus *0x421f0008; setenv jzlen 0x${jzlen}; echo ${t} magic=${jzmagic} len=${jzlen} status=0x${jzstatus}; if test ${jzmagic} = 4a5a5253; then if test ${jzlen} -gt 65536; then setenv jzlen 65536; fi; if test ${jzlen} -eq 0; then setenv jzlen 1; fi; fatwrite mmc 1:1 0x42100000 results/${t}.txt ${jzlen}; else echo BADMAGIC ${t}; fatwrite mmc 1:1 0x42100000 results/${t}.badmagic 4096; fi; else echo LOADFAIL ${t}; run jzmarker; fatwrite mmc 1:1 0x421e0000 results/${t}.loadfail 1; fi; run jzmarker; fatwrite mmc 1:1 0x421e0000 results/${t}.done 1; echo DONE ${t}; fi\0" \
+	"jzrun=echo === jzsd Jazelle SD runner ===; mmc dev 1; fatmkdir mmc 1:1 results; if fatload mmc 1:1 0x42000000 tests/manifest.env; then env import -t 0x42000000 ${filesize}; echo tests: ${jztests}; for t in ${jztests}; do run jzone; done; run jzmarker; fatwrite mmc 1:1 0x421e0000 results/ALLDONE.txt 1; echo === JZSD DONE ===; else echo NO MANIFEST tests/manifest.env; fi\0" \
+	"bootcmd=run jzrun; echo jzsd finished, power off or remove SD\0"
 
 /* The rest of the configuration is shared */
 #include <configs/mxs.h>

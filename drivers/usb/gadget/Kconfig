@@ -153,6 +153,13 @@ config USB_GADGET_DOWNLOAD
 
 if USB_GADGET_DOWNLOAD
 
+config USB_FUNCTION_ACM
+	bool "Enable USB CDC ACM serial gadget"
+	help
+	  Enable CDC ACM serial gadget support in U-Boot. This provides
+	  the "usbacm" stdio device so the U-Boot console can be driven
+	  over the USB device port.
+
 config USB_FUNCTION_MASS_STORAGE
 	bool "Enable USB mass storage gadget"
 	help
