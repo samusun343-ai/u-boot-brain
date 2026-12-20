@@ -38,3 +38,24 @@ Changes:
 
 Unverified until hardware test: USB0 PHY/VBUS enumeration under
 U-Boot, GPIO 3_8 function, ID pin handling, EBOOT size limit.
+
+## Console-only bisect (jz-console)
+
+Hardware result with the ACM+runner build: reboot loop, no COM
+enumeration, every test .started/.hang/.done with no .txt.
+Direction change: no SD test runner at all. bootdelay=-1 drops
+straight to the U-Boot prompt; the PC drives the console over
+CDC ACM. SD card only carries edsh6exe.bin.
+
+- brain_mx28_common.h: minimal env (stdin/stdout/stderr mux,
+  bootdelay=-1, preboot echo). Runner env (jzrun/jzone/bootcmd)
+  and the duplicate linux preboot/bootcmd entries removed;
+  the old bootcmd entry also lacked a terminating \\0, which
+  silently ate the intended jzsd preboot.
+- f_acm.c: poll gadget interrupts in putc/puts before the
+  connected check (enumeration could not progress otherwise:
+  connected only becomes true after SET_CONFIGURATION, which
+  needs interrupt handling), NULL guards, bounded __acm_tx wait.
+- pwsh6.c + board Kconfig: CONFIG_JZ_GPIO38 bisect variant
+  restores GPIO 3_8=1 in case it is a VBUS/PHY switch.
+- defconfigs pwsh6_console{,_gpio}_defconfig; CI builds both.

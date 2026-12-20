@@ -497,7 +497,10 @@ static struct usb_gadget_strings *acm_strings[] = {
 
 static void __acm_tx(struct f_acm *f_acm)
 {
-	int len, ret;
+	int len, ret, spins = 0;
+
+	if (!f_acm)
+		return;
 
 	do {
 		usb_gadget_handle_interrupts(0);
@@ -505,8 +508,13 @@ static void __acm_tx(struct f_acm *f_acm)
 		if (!(f_acm->handshake_bits & ACM_CTRL_DTR))
 			break;
 
-		if (!f_acm->tx_on)
+		if (!f_acm->tx_on) {
+			/* Bounded wait for TX completion: never spin forever
+			 * in console output (reboot-loop bisect fix). */
+			if (++spins > 10000)
+				break;
 			continue;
+		}
 
 		len = buf_pop(&f_acm->tx_buf, f_acm->req_in->buf, REQ_SIZE_MAX);
 		if (!len)
@@ -529,6 +537,9 @@ static void __acm_tx(struct f_acm *f_acm)
 static bool acm_connected(struct stdio_dev *dev)
 {
 	struct f_acm *f_acm = stdio_to_acm(dev);
+
+	if (!f_acm)
+		return false;
 
 	/* give a chance to process udc irq */
 	usb_gadget_handle_interrupts(0);
@@ -579,6 +590,9 @@ static int acm_stdio_tstc(struct stdio_dev *dev)
 {
 	struct f_acm *f_acm = stdio_to_acm(dev);
 
+	if (!f_acm)
+		return 0;
+
 	usb_gadget_handle_interrupts(0);
 
 	return (f_acm->rx_buf.size > 0);
@@ -602,6 +616,14 @@ static void acm_stdio_putc(struct stdio_dev *dev, const char c)
 {
 	struct f_acm *f_acm = stdio_to_acm(dev);
 
+	if (!f_acm)
+		return;
+
+	/* Poll first: enumeration (SET_CONFIGURATION -> connected)
+	 * can only progress if gadget interrupts are handled before
+	 * the connected check. */
+	usb_gadget_handle_interrupts(0);
+
 	if (c == '\n')
 		buf_push(&f_acm->tx_buf, "\r", 1);
 
@@ -616,6 +638,11 @@ static void acm_stdio_putc(struct stdio_dev *dev, const char c)
 static void acm_stdio_puts(struct stdio_dev *dev, const char *str)
 {
 	struct f_acm *f_acm = stdio_to_acm(dev);
+
+	if (!f_acm)
+		return;
+
+	usb_gadget_handle_interrupts(0);
 
 	while (*str) {
 		if (*str == '\n')

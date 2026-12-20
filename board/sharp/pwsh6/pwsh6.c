@@ -47,13 +47,13 @@ int board_early_init_f(void)
 	/* set cpu clock div 1(480MHz)*/
 	mxs_set_divcpu(1);
 
-#ifdef CONFIG_CMD_USB
-	/*
-	 * microUSB is USB0 (OTG, device mode). The old USB1 overcurrent pad
-	 * setup and GPIO 3_8 output are not used in gadget mode: the host
-	 * supplies VBUS, and GPIO 3_8 (suspected VBUS switch) must not be
-	 * driven until its function is confirmed on hardware.
-	 */
+#ifdef CONFIG_JZ_GPIO38
+	/* Bisect variant: restore the original GPIO 3_8=1 setup in case
+	 * it is a VBUS/PHY switch required for enumeration. */
+	mxs_iomux_setup_pad(MX28_PAD_SSP2_SS1__USB1_OVERCURRENT);
+	mxs_iomux_setup_pad(MX28_PAD_AUART2_RX__GPIO_3_8 | MXS_PAD_4MA |
+			    MXS_PAD_3V3 | MXS_PAD_NOPULL);
+	gpio_direction_output(MX28_PAD_AUART2_RX__GPIO_3_8, 1);
 #endif
 
 	return 0;

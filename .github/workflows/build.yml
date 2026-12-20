@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches: [cdc-acm-console]
+    branches: [jz-console]
   workflow_dispatch:
 
 jobs:
@@ -11,14 +11,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: acm
-            ref: cdc-acm-console
-          - name: baseline
-            ref: brain
+          - name: console
+            defconfig: pwsh6_console_defconfig
+          - name: console-gpio
+            defconfig: pwsh6_console_gpio_defconfig
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.ref }}
       - name: Install toolchain
         run: |
           sudo apt-get update
@@ -27,14 +25,13 @@ jobs:
           arm-linux-gnueabi-gcc --version
       - name: Build
         run: |
-          make pwsh6_defconfig
-          grep -E "CONFIG_USB_FUNCTION_ACM|CONFIG_CI_UDC|CONFIG_CONSOLE_MUX|CONFIG_FAT_WRITE" .config || true
-          if [ "${{ matrix.name }}" = acm ]; then
-            grep -q "^CONFIG_USB_FUNCTION_ACM=y" .config
-            grep -q "^CONFIG_CI_UDC=y" .config
-          fi
+          make ${{ matrix.defconfig }}
+          grep -q "^CONFIG_USB_FUNCTION_ACM=y" .config
+          grep -q "^CONFIG_CI_UDC=y" .config
           make -j"$(nproc)" CROSS_COMPILE=arm-linux-gnueabi-
           ls -l u-boot.bin
+          strings u-boot.bin | grep -E "bootdelay=-1|stdin=serial,usbacm|ACM console" 
+          if strings u-boot.bin | grep -q "jzrun="; then echo "runner env still present"; exit 1; fi
       - name: Pack B000FF (edsh6exe.bin form)
         run: |
           python3 - <<'PY'

@@ -12,6 +12,14 @@ config SYS_SOC
 config SYS_CONFIG_NAME
 	default "pwsh6"
 
+config JZ_GPIO38
+	bool "Drive GPIO 3_8 high (USB bisect variant)"
+	default n
+	 help
+	  Restore the original board GPIO 3_8=1 setup. Used only
+	  for the console-gpio bisect variant in case GPIO 3_8 is
+	  a VBUS/PHY switch required for USB enumeration.
+
 endif
 
 source "board/sharp/common/Kconfig"
